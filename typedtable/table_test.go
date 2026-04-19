@@ -1,4 +1,4 @@
-package table
+package typedtable
 
 import (
 	"reflect"
@@ -18,13 +18,29 @@ var testCols = []Column{
 	{Title: "col3", Width: 10},
 }
 
+type testRow struct {
+	cols []string
+}
+
+func (r testRow) Columns() []string {
+	return r.cols
+}
+
+func newTestRows(data [][]string) []testRow {
+	rows := make([]testRow, len(data))
+	for i, cols := range data {
+		rows[i] = testRow{cols: cols}
+	}
+	return rows
+}
+
 func TestNew(t *testing.T) {
 	tests := map[string]struct {
 		opts []Option
-		want Model
+		want Model[testRow]
 	}{
 		"Default": {
-			want: Model{
+			want: Model[testRow]{
 				// Default fields
 				cursor: 0,
 				viewport: viewport.New(
@@ -43,7 +59,7 @@ func TestNew(t *testing.T) {
 					{Title: "Bar", Width: 2},
 				}),
 			},
-			want: Model{
+			want: Model[testRow]{
 				// Default fields
 				cursor: 0,
 				viewport: viewport.New(
@@ -58,39 +74,6 @@ func TestNew(t *testing.T) {
 				cols: []Column{
 					{Title: "Foo", Width: 1},
 					{Title: "Bar", Width: 2},
-				},
-			},
-		},
-		"WithColumns; WithRows": {
-			opts: []Option{
-				WithColumns([]Column{
-					{Title: "Foo", Width: 1},
-					{Title: "Bar", Width: 2},
-				}),
-				WithRows([]Row{
-					{"1", "Foo"},
-					{"2", "Bar"},
-				}),
-			},
-			want: Model{
-				// Default fields
-				cursor: 0,
-				viewport: viewport.New(
-					viewport.WithWidth(0),
-					viewport.WithHeight(20),
-				),
-				KeyMap: DefaultKeyMap(),
-				Help:   help.New(),
-				styles: DefaultStyles(),
-
-				// Modified fields
-				cols: []Column{
-					{Title: "Foo", Width: 1},
-					{Title: "Bar", Width: 2},
-				},
-				rows: []Row{
-					{"1", "Foo"},
-					{"2", "Bar"},
 				},
 			},
 		},
@@ -98,7 +81,7 @@ func TestNew(t *testing.T) {
 			opts: []Option{
 				WithHeight(10),
 			},
-			want: Model{
+			want: Model[testRow]{
 				// Default fields
 				cursor: 0,
 				KeyMap: DefaultKeyMap(),
@@ -117,7 +100,7 @@ func TestNew(t *testing.T) {
 			opts: []Option{
 				WithWidth(10),
 			},
-			want: Model{
+			want: Model[testRow]{
 				// Default fields
 				cursor: 0,
 				KeyMap: DefaultKeyMap(),
@@ -136,7 +119,7 @@ func TestNew(t *testing.T) {
 			opts: []Option{
 				WithFocused(true),
 			},
-			want: Model{
+			want: Model[testRow]{
 				// Default fields
 				cursor: 0,
 				viewport: viewport.New(
@@ -155,7 +138,7 @@ func TestNew(t *testing.T) {
 			opts: []Option{
 				WithStyles(Styles{}),
 			},
-			want: Model{
+			want: Model[testRow]{
 				// Default fields
 				cursor: 0,
 				viewport: viewport.New(
@@ -173,7 +156,7 @@ func TestNew(t *testing.T) {
 			opts: []Option{
 				WithKeyMap(KeyMap{}),
 			},
-			want: Model{
+			want: Model[testRow]{
 				// Default fields
 				cursor: 0,
 				viewport: viewport.New(
@@ -193,7 +176,7 @@ func TestNew(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tc.want.UpdateViewport()
 
-			got := New(tc.opts...)
+			got := New[testRow](tc.opts...)
 
 			// NOTE(@andreynering): Funcs have different references, so we need
 			// to clear them out to compare the structs.
@@ -207,53 +190,16 @@ func TestNew(t *testing.T) {
 	}
 }
 
-func TestModel_FromValues(t *testing.T) {
-	input := "foo1,bar1\nfoo2,bar2\nfoo3,bar3"
-	table := New(WithColumns([]Column{{Title: "Foo"}, {Title: "Bar"}}))
-	table.FromValues(input, ",")
-
-	if len(table.rows) != 3 {
-		t.Fatalf("expect table to have 3 rows but it has %d", len(table.rows))
-	}
-
-	expect := []Row{
-		{"foo1", "bar1"},
-		{"foo2", "bar2"},
-		{"foo3", "bar3"},
-	}
-	if !reflect.DeepEqual(table.rows, expect) {
-		t.Fatalf("\n\nwant %v\n\ngot %v", expect, table.rows)
-	}
-}
-
-func TestModel_FromValues_WithTabSeparator(t *testing.T) {
-	input := "foo1.\tbar1\nfoo,bar,baz\tbar,2"
-	table := New(WithColumns([]Column{{Title: "Foo"}, {Title: "Bar"}}))
-	table.FromValues(input, "\t")
-
-	if len(table.rows) != 2 {
-		t.Fatalf("expect table to have 2 rows but it has %d", len(table.rows))
-	}
-
-	expect := []Row{
-		{"foo1.", "bar1"},
-		{"foo,bar,baz", "bar,2"},
-	}
-	if !reflect.DeepEqual(table.rows, expect) {
-		t.Fatalf("\n\nwant %v\n\ngot %v", expect, table.rows)
-	}
-}
-
 func TestModel_RenderRow(t *testing.T) {
 	tests := []struct {
 		name     string
-		table    *Model
+		table    *Model[testRow]
 		expected string
 	}{
 		{
 			name: "simple row",
-			table: &Model{
-				rows:   []Row{{"Foooooo", "Baaaaar", "Baaaaaz"}},
+			table: &Model[testRow]{
+				rows:   []testRow{{cols: []string{"Foooooo", "Baaaaar", "Baaaaaz"}}},
 				cols:   testCols,
 				styles: Styles{Cell: lipgloss.NewStyle()},
 			},
@@ -261,8 +207,8 @@ func TestModel_RenderRow(t *testing.T) {
 		},
 		{
 			name: "simple row with truncations",
-			table: &Model{
-				rows:   []Row{{"Foooooooooo", "Baaaaaaaaar", "Quuuuuuuuux"}},
+			table: &Model[testRow]{
+				rows:   []testRow{{cols: []string{"Foooooooooo", "Baaaaaaaaar", "Quuuuuuuuux"}}},
 				cols:   testCols,
 				styles: Styles{Cell: lipgloss.NewStyle()},
 			},
@@ -270,8 +216,8 @@ func TestModel_RenderRow(t *testing.T) {
 		},
 		{
 			name: "simple row avoiding truncations",
-			table: &Model{
-				rows:   []Row{{"Fooooooooo", "Baaaaaaaar", "Quuuuuuuux"}},
+			table: &Model[testRow]{
+				rows:   []testRow{{cols: []string{"Fooooooooo", "Baaaaaaaar", "Quuuuuuuux"}}},
 				cols:   testCols,
 				styles: Styles{Cell: lipgloss.NewStyle()},
 			},
@@ -290,8 +236,8 @@ func TestModel_RenderRow(t *testing.T) {
 
 func TestModel_RenderRow_AnsiWidth(t *testing.T) {
 	value := "\x1b[31mABCDEFGH\x1b[0m"
-	table := &Model{
-		rows:   []Row{{value}},
+	table := &Model[testRow]{
+		rows:   []testRow{{cols: []string{value}}},
 		cols:   []Column{{Title: "col1", Width: 8}},
 		styles: Styles{Cell: lipgloss.NewStyle()},
 	}
@@ -305,7 +251,7 @@ func TestModel_RenderRow_AnsiWidth(t *testing.T) {
 
 func TestTableAlignment(t *testing.T) {
 	t.Run("No border", func(t *testing.T) {
-		biscuits := New(
+		biscuits := New[testRow](
 			WithWidth(59),
 			WithHeight(5),
 			WithColumns([]Column{
@@ -313,12 +259,12 @@ func TestTableAlignment(t *testing.T) {
 				{Title: "Country of Origin", Width: 16},
 				{Title: "Dunk-able", Width: 12},
 			}),
-			WithRows([]Row{
-				{"Chocolate Digestives", "UK", "Yes"},
-				{"Tim Tams", "Australia", "No"},
-				{"Hobnobs", "UK", "Yes"},
-			}),
 		)
+		biscuits.SetRows([]testRow{
+			{cols: []string{"Chocolate Digestives", "UK", "Yes"}},
+			{cols: []string{"Tim Tams", "Australia", "No"}},
+			{cols: []string{"Hobnobs", "UK", "Yes"}},
+		})
 		got := ansiStrip(biscuits.View())
 		golden.RequireEqual(t, []byte(got))
 	})
@@ -334,7 +280,7 @@ func TestTableAlignment(t *testing.T) {
 			BorderBottom(true).
 			Bold(false)
 
-		biscuits := New(
+		biscuits := New[testRow](
 			WithWidth(59),
 			WithHeight(5),
 			WithColumns([]Column{
@@ -342,13 +288,13 @@ func TestTableAlignment(t *testing.T) {
 				{Title: "Country of Origin", Width: 16},
 				{Title: "Dunk-able", Width: 12},
 			}),
-			WithRows([]Row{
-				{"Chocolate Digestives", "UK", "Yes"},
-				{"Tim Tams", "Australia", "No"},
-				{"Hobnobs", "UK", "Yes"},
-			}),
 			WithStyles(s),
 		)
+		biscuits.SetRows([]testRow{
+			{cols: []string{"Chocolate Digestives", "UK", "Yes"}},
+			{cols: []string{"Tim Tams", "Australia", "No"}},
+			{cols: []string{"Hobnobs", "UK", "Yes"}},
+		})
 		got := ansiStrip(baseStyle.Render(biscuits.View()))
 		golden.RequireEqual(t, []byte(got))
 	})
@@ -362,114 +308,114 @@ func ansiStrip(s string) string {
 
 func TestCursorNavigation(t *testing.T) {
 	tests := map[string]struct {
-		rows   []Row
-		action func(*Model)
+		rows   []testRow
+		action func(*Model[testRow])
 		want   int
 	}{
 		"New": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
-			},
-			action: func(_ *Model) {},
+			}),
+			action: func(_ *Model[testRow]) {},
 			want:   0,
 		},
 		"MoveDown": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.MoveDown(2)
 			},
 			want: 2,
 		},
 		"MoveUp": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.cursor = 3
 				t.MoveUp(2)
 			},
 			want: 1,
 		},
 		"GotoBottom": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.GotoBottom()
 			},
 			want: 3,
 		},
 		"GotoTop": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.cursor = 3
 				t.GotoTop()
 			},
 			want: 0,
 		},
 		"SetCursor": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.SetCursor(2)
 			},
 			want: 2,
 		},
 		"MoveDown with overflow": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.MoveDown(5)
 			},
 			want: 3,
 		},
 		"MoveUp with overflow": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.cursor = 3
 				t.MoveUp(5)
 			},
 			want: 0,
 		},
 		"Blur does not stop movement": {
-			rows: []Row{
+			rows: newTestRows([][]string{
 				{"r1"},
 				{"r2"},
 				{"r3"},
 				{"r4"},
-			},
-			action: func(t *Model) {
+			}),
+			action: func(t *Model[testRow]) {
 				t.Blur()
 				t.MoveDown(2)
 			},
@@ -479,7 +425,8 @@ func TestCursorNavigation(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			table := New(WithColumns(testCols), WithRows(tc.rows))
+			table := New[testRow](WithColumns(testCols))
+			table.SetRows(tc.rows)
 			tc.action(&table)
 
 			if table.Cursor() != tc.want {
@@ -490,26 +437,32 @@ func TestCursorNavigation(t *testing.T) {
 }
 
 func TestModel_SetRows(t *testing.T) {
-	table := New(WithColumns(testCols))
+	table := New[testRow](WithColumns(testCols))
 
 	if len(table.rows) != 0 {
 		t.Fatalf("want 0, got %d", len(table.rows))
 	}
 
-	table.SetRows([]Row{{"r1"}, {"r2"}})
+	table.SetRows(newTestRows([][]string{
+		{"r1"},
+		{"r2"},
+	}))
 
 	if len(table.rows) != 2 {
 		t.Fatalf("want 2, got %d", len(table.rows))
 	}
 
-	want := []Row{{"r1"}, {"r2"}}
+	want := newTestRows([][]string{
+		{"r1"},
+		{"r2"},
+	})
 	if !reflect.DeepEqual(table.rows, want) {
 		t.Fatalf("\n\nwant %v\n\ngot %v", want, table.rows)
 	}
 }
 
 func TestModel_SetColumns(t *testing.T) {
-	table := New()
+	table := New[testRow]()
 
 	if len(table.cols) != 0 {
 		t.Fatalf("want 0, got %d", len(table.cols))
@@ -529,34 +482,35 @@ func TestModel_SetColumns(t *testing.T) {
 
 func TestModel_View(t *testing.T) {
 	tests := map[string]struct {
-		modelFunc func() Model
+		modelFunc func() Model[testRow]
 		skip      bool
 	}{
 		"Empty": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				return New[testRow](
 					WithWidth(60),
 					WithHeight(21),
 				)
 			},
 		},
 		"Single row and column": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(27),
 					WithHeight(21),
 					WithColumns([]Column{
 						{Title: "Name", Width: 25},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives"},
-					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives"},
+				}))
+				return m
 			},
 		},
 		"Multiple rows and columns": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(59),
 					WithHeight(21),
 					WithColumns([]Column{
@@ -564,22 +518,23 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
 			},
 		},
 		// TODO(fix): since the table height is tied to the viewport height, adding vertical padding to the headers' height directly increases the table height.
 		"Extra padding": {
-			modelFunc: func() Model {
+			modelFunc: func() Model[testRow] {
 				s := DefaultStyles()
 				s.Header = lipgloss.NewStyle().Padding(2, 2)
 				s.Cell = lipgloss.NewStyle().Padding(2, 2)
 
-				return New(
+				m := New[testRow](
 					WithWidth(60),
 					WithHeight(10),
 					WithColumns([]Column{
@@ -587,22 +542,23 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 					WithStyles(s),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
 			},
 		},
 		"No padding": {
-			modelFunc: func() Model {
+			modelFunc: func() Model[testRow] {
 				s := DefaultStyles()
 				s.Header = lipgloss.NewStyle()
 				s.Cell = lipgloss.NewStyle()
 
-				return New(
+				m := New[testRow](
 					WithWidth(53),
 					WithHeight(10),
 					WithColumns([]Column{
@@ -610,19 +566,20 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 					WithStyles(s),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
 			},
 		},
 		// TODO(?): the total height is modified with bordered headers, however not with bordered cells. Is this expected/desired?
 		"Bordered headers": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(59),
 					WithHeight(23),
 					WithColumns([]Column{
@@ -630,21 +587,23 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 					WithStyles(Styles{
 						Header: lipgloss.NewStyle().BorderStyle(lipgloss.NormalBorder()),
 					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
+
 			},
 		},
 		// TODO(fix): Headers are not horizontally aligned with cells due to the border adding width to the cells.
 		"Bordered cells": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(59),
 					WithHeight(21),
 					WithColumns([]Column{
@@ -652,20 +611,22 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 					WithStyles(Styles{
 						Cell: lipgloss.NewStyle().BorderStyle(lipgloss.NormalBorder()),
 					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
+
 			},
 		},
 		"Height greater than rows": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(59),
 					WithHeight(6),
 					WithColumns([]Column{
@@ -673,17 +634,19 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
+
 			},
 		},
 		"Height less than rows": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(59),
 					WithHeight(2),
 					WithColumns([]Column{
@@ -691,18 +654,20 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
+
 			},
 		},
 		// TODO(fix): spaces are added to the right of the viewport to fill the width, but the headers end as though they are not aware of the width.
 		"Width greater than columns": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(80),
 					WithHeight(21),
 					WithColumns([]Column{
@@ -710,19 +675,20 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
 			},
 		},
 		// TODO(fix): Setting the table width does not affect the total headers' width. Cells are wrapped.
 		// 	Headers are not affected. Truncation/resizing should match lipgloss.table functionality.
 		"Width less than columns": {
-			modelFunc: func() Model {
-				return New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(30),
 					WithHeight(15),
 					WithColumns([]Column{
@@ -730,18 +696,20 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
 				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}))
+				return m
+
 			},
 			skip: true,
 		},
 		"Modified viewport height": {
-			modelFunc: func() Model {
-				m := New(
+			modelFunc: func() Model[testRow] {
+				m := New[testRow](
 					WithWidth(59),
 					WithHeight(15),
 					WithColumns([]Column{
@@ -749,11 +717,12 @@ func TestModel_View(t *testing.T) {
 						{Title: "Country of Origin", Width: 16},
 						{Title: "Dunk-able", Width: 12},
 					}),
-					WithRows([]Row{
-						{"Chocolate Digestives", "UK", "Yes"},
-						{"Tim Tams", "Australia", "No"},
-						{"Hobnobs", "UK", "Yes"},
-					}),
+				)
+				m.SetRows(newTestRows([][]string{
+					{"Chocolate Digestives", "UK", "Yes"},
+					{"Tim Tams", "Australia", "No"},
+					{"Hobnobs", "UK", "Yes"},
+				}),
 				)
 
 				m.viewport.SetHeight(2)
@@ -786,7 +755,7 @@ func TestModel_View_CenteredInABox(t *testing.T) {
 		BorderStyle(lipgloss.NormalBorder()).
 		Align(lipgloss.Center)
 
-	table := New(
+	table := New[testRow](
 		WithHeight(6),
 		WithWidth(80),
 		WithColumns([]Column{
@@ -794,13 +763,12 @@ func TestModel_View_CenteredInABox(t *testing.T) {
 			{Title: "Country of Origin", Width: 16},
 			{Title: "Dunk-able", Width: 12},
 		}),
-		WithRows([]Row{
-			{"Chocolate Digestives", "UK", "Yes"},
-			{"Tim Tams", "Australia", "No"},
-			{"Hobnobs", "UK", "Yes"},
-		}),
 	)
-
+	table.SetRows(newTestRows([][]string{
+		{"Chocolate Digestives", "UK", "Yes"},
+		{"Tim Tams", "Australia", "No"},
+		{"Hobnobs", "UK", "Yes"},
+	}))
 	tableView := ansi.Strip(table.View())
 	got := boxStyle.Render(tableView)
 
