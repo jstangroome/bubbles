@@ -16,6 +16,7 @@ type Model struct {
 // Row represents one line in the table.
 type Row []string
 
+// Columns returns the fields of the row.
 func (r Row) Columns() []string {
 	return r
 }

@@ -226,6 +226,7 @@ func WithKeyMap(km KeyMap) Option {
 	}
 }
 
+// SetKeyMap sets the key map.
 func (m *Model[TRow]) SetKeyMap(km KeyMap) {
 	m.KeyMap = km
 }
