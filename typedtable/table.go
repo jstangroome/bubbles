@@ -214,6 +214,7 @@ func WithStyles(s Styles) Option {
 		m.optWithStyles(s)
 	}
 }
+
 func (m *Model[TRow]) optWithKeyMap(km KeyMap) {
 	m.KeyMap = km
 }
@@ -223,6 +224,10 @@ func WithKeyMap(km KeyMap) Option {
 	return func(m optionTarget) {
 		m.optWithKeyMap(km)
 	}
+}
+
+func (m *Model[TRow]) SetKeyMap(km KeyMap) {
+	m.KeyMap = km
 }
 
 // Update is the Bubble Tea update loop.
@@ -309,15 +314,18 @@ func (m *Model[TRow]) UpdateViewport() {
 	)
 }
 
-// SelectedRow returns the selected row.
-// You can cast it to your own implementation.
-func (m Model[TRow]) SelectedRow() TRow {
-	if m.cursor < 0 || m.cursor >= len(m.rows) {
-		var zero TRow
-		return zero
-	}
+// HasSelectedRow returns whether a row is currently selected.
+func (m Model[TRow]) HasSelectedRow() bool {
+	return m.cursor >= 0 && m.cursor < len(m.rows)
+}
 
-	return m.rows[m.cursor]
+// SelectedRow returns the selected row.
+func (m Model[TRow]) SelectedRow() TRow {
+	if m.HasSelectedRow() {
+		return m.rows[m.cursor]
+	}
+	var zero TRow
+	return zero
 }
 
 // Rows returns the current rows.
